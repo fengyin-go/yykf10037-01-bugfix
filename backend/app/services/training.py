@@ -1,0 +1,15 @@
+"""__NAME__领域服务：字段、状态和动作来自业务配置，数据处理骨架由基类复用。"""
+from __future__ import annotations
+
+from app.services.base import BaseModuleService
+
+
+class TrainingService(BaseModuleService):
+    MODULE = "training"
+    ENTITY = "演练记录"
+    OPERATION_TERM = "反馈总结"
+    LIST_FIELDS = ["演练主题", "参演单位", "演练日期", "演练内容", "评估得分", "改进要求", "演练状态", "备注说明"]
+    REQUIRED_FIELDS = ["演练主题", "参演单位", "演练日期"]
+    STATUS_ORDER = ["草稿", "待反馈", "已总结", "已改进"]
+    ACTION_RULES = {"反馈总结": "已总结", "补充演练": "待反馈", "落实改进": "已改进"}
+    NEGATIVE_ACTIONS = []
