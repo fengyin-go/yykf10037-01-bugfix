@@ -16,6 +16,13 @@ from app.store import store
 class TestDisasterEventTrigger(unittest.TestCase):
     """灾害事件 确认响应 → 队伍调度 + 物资调配"""
 
+    def setUp(self):
+        # 每个用例从干净的内存数据开始，避免确认回执在用例间串号。
+        store.reset()
+
+    def tearDown(self):
+        store.reset()
+
     def test_disaster_confirmed_creates_deploy_and_alloc(self):
         """确认响应应创建1条队伍调度和1条物资调配。"""
         before_dep = len(store.rows("team_deploy"))
@@ -39,6 +46,14 @@ class TestDisasterEventTrigger(unittest.TestCase):
         """对不存在的灾害事件应报错。"""
         result = on_disaster_event_confirmed(999)
         self.assertIn("error", result)
+
+    def test_reconfirm_is_idempotent(self):
+        """重复确认只保留同一张回执和同一对自动派单。"""
+        first = on_disaster_event_confirmed(2)
+        second = on_disaster_event_confirmed(2)
+        self.assertEqual(first["receipt_id"], second["receipt_id"])
+        self.assertEqual(second["triggered_deploys"], 0)
+        self.assertEqual(second["triggered_allocs"], 0)
 
 
 class TestDamageToRestore(unittest.TestCase):

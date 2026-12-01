@@ -9,12 +9,45 @@ from typing import Any
 
 from app.seed import SEED_ROWS
 
+# 自动派单的关联字段。手工单没有回执，保持 source=manual、dispatch_receipt_id=None，
+# 继续按原来的流程单独办理。
+PAIRED_ORDER_MODULES = ("team_deploy", "material_alloc")
+
 
 class Store:
     def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        """恢复示例数据，并清空内存中的确认回执。
+
+        回执不是普通业务模块，单独存放，避免影响模块数量/概览口径。
+        """
         self._tables: dict[str, list[dict[str, Any]]] = {
             name: [dict(row) for row in rows] for name, rows in SEED_ROWS.items()
         }
+        self.receipts: dict[int, dict[str, Any]] = {}
+        self._receipt_seq = 0
+        self._normalize_paired_orders()
+
+    def _normalize_paired_orders(self) -> None:
+        """给库内原有单据补齐来源标记，全部视为现场手工单。
+
+        这样自动派单（source=auto，带 dispatch_receipt_id）和手工单可以
+        在同一张列表里共存，但解除灾害时只处理自动派单。
+        """
+        for module in PAIRED_ORDER_MODULES:
+            for row in self._tables.get(module, []):
+                row.setdefault("source", "manual")
+                row.setdefault("dispatch_receipt_id", None)
+                row.setdefault("receipt_status", None)
+                row.setdefault("paired_module", None)
+                row.setdefault("paired_order_id", None)
+                row.setdefault("withdrawn", False)
+
+    def next_receipt_id(self) -> int:
+        self._receipt_seq += 1
+        return self._receipt_seq
 
     def module_names(self) -> list[str]:
         return sorted(self._tables)

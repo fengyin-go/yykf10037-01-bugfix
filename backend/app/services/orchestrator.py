@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.services import dispatch
 from app.store import store
 
 
@@ -18,57 +19,20 @@ def _next_id(module: str) -> int:
     return max((int(row.get("id", 0)) for row in rows), default=0) + 1
 
 
+def _next_id(module: str) -> int:
+    rows = store.rows(module)
+    return max((int(row.get("id", 0)) for row in rows), default=0) + 1
+
+
 def on_disaster_event_confirmed(event_id: int) -> dict[str, Any]:
-    """灾害事件确认响应后的跨模块联动。
+    """灾害事件确认响应后的跨模块联动（委托给确认回执服务）。
 
-    1. 创建关联的队伍调度单
-    2. 创建关联的物资调配单
+    1. 按灾害事件收敛一张确认回执
+    2. 生成并配对一张队伍调度单和一张物资调配单
+
+    重复调用是幂等的，只会复用同一张回执和同一对自动派单。
     """
-    event = store.find("disaster_event", event_id)
-    if event is None:
-        return {"triggered_deploys": 0, "triggered_allocs": 0, "error": "灾害事件不存在"}
-
-    results: dict[str, Any] = {"triggered_deploys": 0, "triggered_allocs": 0}
-
-    # Step 1: 创建队伍调度单（关联灾害事件）
-    deploy_id = _next_id("team_deploy")
-    deploy = {
-        "id": deploy_id,
-        "disaster_event_id": event_id,
-        "队伍名称": f"应急响应队-{event.get('灾害名称', '')}",
-        "出动人数": 30,
-        "装备清单": "标准应急救援装备",
-        "出动时间": event.get("发生时间", ""),
-        "目标区域": event.get("发生地点", ""),
-        "负责人": "自动调度",
-        "调度状态": "草稿",
-        "status": "草稿",
-        "pending": True,
-        "abnormal": False,
-    }
-    store.rows("team_deploy").append(deploy)
-    results["triggered_deploys"] = 1
-
-    # Step 2: 创建物资调配单（关联灾害事件）
-    alloc_id = _next_id("material_alloc")
-    alloc = {
-        "id": alloc_id,
-        "disaster_event_id": event_id,
-        "物资名称": "应急物资包",
-        "调配数量": 500,
-        "来源站点": "就近储备站",
-        "目标地点": event.get("发生地点", ""),
-        "调配时间": event.get("发生时间", ""),
-        "接收单位": "应急管理局",
-        "调配状态": "草稿",
-        "status": "草稿",
-        "pending": True,
-        "abnormal": False,
-    }
-    store.rows("material_alloc").append(alloc)
-    results["triggered_allocs"] = 1
-
-    return results
+    return dispatch.confirm_response(event_id)
 
 
 def on_damage_summarized(damage_id: int) -> dict[str, Any]:

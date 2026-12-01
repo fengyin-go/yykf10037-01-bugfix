@@ -27,9 +27,50 @@ export type PageResult = {
   size: number
 }
 
+/** 确认回执视图：一次灾害响应成对的那两张自动派单。 */
+export type OrderSide = {
+  module: string
+  id: number
+  status: string
+  receipt_status: string | null
+  withdrawn: boolean
+  source: string
+  paired_order_id: number | null
+}
+
+export type DispatchReceipt = {
+  id: number
+  receipt_id: number
+  disaster_event_id: number
+  status: '办理中' | '已受理'
+  accepted: boolean
+  closed: boolean
+  attempts: number
+  created_at: string
+  updated_at: string
+  last_error: string | null
+  team_deploy_id: number | null
+  material_alloc_id: number | null
+  orders: { team_deploy: OrderSide | null; material_alloc: OrderSide | null }
+  missing_sides: string[]
+  mismatch_side: string | null
+  withdrawn_sides: string[]
+  executed_sides: string[]
+  can_team_depart: boolean
+  can_material_approve: boolean
+}
+
 export type ActionResult = {
   ok: boolean
   message: string
+  entry?: EntryRow | null
+  receipt?: DispatchReceipt | null
+}
+
+export type DispatchSummary = {
+  event_id: number
+  receipt: DispatchReceipt | null
+  auto_orders: Record<string, { id: number; status: string; receipt_status: string | null }[]>
 }
 
 export type OverviewResult = {

@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
 from app.schemas import ActionPayload, ActionResult, EntryPayload, PageResult
-from app.services import service_for
+from app.services import dispatch, service_for
 
 router = APIRouter(prefix="/api", tags=["业务资源"])
 
@@ -94,5 +94,24 @@ def create_entry(module: str, payload: EntryPayload) -> ActionResult:
 @router.post("/{module}/{entry_id}/actions", response_model=ActionResult)
 def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
     service = require_service(module)
-    entry, message = service.run_action(entry_id, payload.action.strip())
-    return ActionResult(ok=entry is not None, message=message, entry=entry)
+    entry, message, receipt = service.run_action(
+        entry_id,
+        payload.action.strip(),
+        receipt_id=payload.receipt_id,
+        interrupt_after=payload.interrupt_after,
+    )
+    return ActionResult(ok=entry is not None, message=message, entry=entry, receipt=receipt)
+
+
+@router.get("/{module}/{entry_id}/receipt", response_model=dict)
+def get_receipt(module: str, entry_id: int) -> dict[str, Any]:
+    """按单据查它所属的确认回执，或按回执查整次响应的成对单据。"""
+    service = require_service(module)
+    entry = service.get_entry(entry_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail=f"{service.ENTITY} {entry_id} 不存在或已归档")
+    receipt = dispatch.receipt_view_for_order(entry)
+    if receipt is None:
+        raise HTTPException(status_code=404, detail="该单据为现场手工单，没有确认回执")
+    return receipt
+

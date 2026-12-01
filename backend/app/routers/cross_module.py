@@ -1,12 +1,15 @@
-"""跨模块协同路由：查询灾害事件影响链、物资储量检查等跨模块功能。"""
+"""跨模块协同路由：确认回执、灾害影响链、物资储量检查。"""
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query
 
+from app.schemas import ActionResult
+from app.services import dispatch
 from app.services.orchestrator import (
     check_material_stock,
     get_event_impact,
 )
+from app.store import store
 
 router = APIRouter(prefix="/api/cross-module", tags=["跨模块协同"])
 
@@ -22,6 +25,43 @@ def read_event_impact(event_id: int) -> dict:
     if "error" in result:
         raise HTTPException(status_code=404, detail=result["error"])
     return result
+
+
+@router.get("/dispatch-receipt/{event_id}")
+def read_dispatch_receipt(event_id: int) -> dict:
+    """按灾害事件找回这次响应的确认回执与成对自动派单。
+
+    值班员确认按钮失去回音后重新打开事件，用这里确认是"办理中"还是"已受理"，
+    并拿到回执 id 继续同一次操作。
+    """
+    if store_event_missing(event_id):
+        raise HTTPException(status_code=404, detail="灾害事件不存在")
+    return dispatch.dispatch_summary(event_id)
+
+
+def store_event_missing(event_id: int) -> bool:
+    return store.find("disaster_event", event_id) is None
+
+
+@router.get("/dispatch-receipt/id/{receipt_id}")
+def read_receipt(receipt_id: int) -> dict:
+    receipt = dispatch.find_receipt(receipt_id)
+    view = dispatch.public_receipt(receipt)
+    if view is None:
+        raise HTTPException(status_code=404, detail=f"确认回执 {receipt_id} 不存在")
+    return view
+
+
+@router.post("/dispatch-receipt/{receipt_id}/retry", response_model=ActionResult)
+def retry_dispatch_receipt(receipt_id: int) -> ActionResult:
+    """凭原回执重试同一次确认，只补齐缺失的一侧。"""
+    result = dispatch.retry_receipt(receipt_id)
+    return ActionResult(
+        ok=bool(result.get("ok")),
+        message=result.get("message", ""),
+        entry=result.get("receipt"),
+        receipt=result.get("receipt"),
+    )
 
 
 @router.get("/stock-check")

@@ -76,5 +76,34 @@ npm run dev
 - 全部模块共享`frontend/src/views/WorkbenchView.vue|tsx`和一套资源路由。
 - 每个模块仍保留独立`backend/app/services/<模块>.py`；纯前端保留
   `frontend/src/domain/<模块>.ts`，用于承载业务逻辑。
-- 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
+- 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回
+  `{ ok, message }`；跨模块动作额外返回 `receipt`（确认回执）。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 确认回执与自动派单
+
+灾害事件「确认响应」不再每次直接建单，而是收敛成一张**确认回执**
+（`backend/app/services/dispatch.py`），一次响应只对应一对自动派单：
+
+- 一张队伍调度单（`source=auto`）+ 一张物资调配单（`source=auto`），
+  两张单互指对方、盖同一枚回执章。
+- 回执状态只有 **办理中** / **已受理**：两张单未成对或回执未送达为办理中。
+- 重复点击、断网重试、接班重提都按灾害事件复用同一张回执，只补齐缺失的一侧，
+  不会重复建单。现场手工单（`source=manual`）不参与配对，继续单独办理。
+- 队伍「确认出动」、物资「审批调配」必须携带同一张已受理回执，且另一侧
+  配套单就绪；只有单张单就绪时不能办理。
+- 解除灾害只撤回尚未出动/发货的自动派单，已执行一侧仍可按原单归建/签收。
+- 回执里带有 `mismatch_side`，可识别哪张单的确认错位。
+
+相关接口：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/cross-module/dispatch-receipt/{event_id}` | 按事件找回归执与成对派单 |
+| GET | `/api/cross-module/dispatch-receipt/id/{receipt_id}` | 按回执号查回执 |
+| POST | `/api/cross-module/dispatch-receipt/{receipt_id}/retry` | 凭原回执续办 |
+| GET | `/api/team_deploy/{id}/receipt`、`/api/material_alloc/{id}/receipt` | 从单据找原始回执 |
+
+确认响应动作可带 `interrupt_after`（`team_deploy` 表示只建成队伍单，
+`ack` 表示两张单都建成但回执未送达）来模拟确认中断，便于联调与回归。
+

@@ -59,17 +59,30 @@ class BaseModuleService:
         rows.append(entry)
         return entry, []
 
-    def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def run_action(
+        self, entry_id: int, action: str, **options: Any
+    ) -> tuple[dict[str, Any] | None, str, dict[str, Any] | None]:
+        """执行状态流转，返回 (记录, 提示, 回执)。
+
+        第三个元素供跨模块动作携带确认回执，普通动作返回 None。
+        """
         entry = store.find(self.MODULE, entry_id)
         if entry is None:
-            return None, f"{self.ENTITY} {entry_id} 不存在或已归档"
+            return None, f"{self.ENTITY} {entry_id} 不存在或已归档", None
         target = self.ACTION_RULES.get(action)
         if target is None:
-            return None, f"动作「{action}」不属于{self.MODULE}可执行范围"
+            return None, f"动作「{action}」不属于{self.MODULE}可执行范围", None
         entry["status"] = target
         entry["pending"] = target != self.STATUS_ORDER[-1]
         entry["abnormal"] = action in self.NEGATIVE_ACTIONS
-        return entry, f"{self.ENTITY}已{action}"
+        self._sync_display_status(entry, target)
+        return entry, f"{self.ENTITY}已{action}", None
+
+    def _sync_display_status(self, entry: dict[str, Any], target: str) -> None:
+        """板块内的中文状态字段与通用 status 保持一致。"""
+        for field in self.LIST_FIELDS:
+            if field.endswith("状态"):
+                entry[field] = target
 
     def domain_snapshot(self) -> dict[str, Any]:
         """返回本模块的状态统计与业务对象，供其他模块读取。"""

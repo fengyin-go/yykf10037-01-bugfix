@@ -19,6 +19,7 @@ class ActionResult(BaseModel):
     ok: bool
     message: str
     entry: dict[str, Any] | None = None
+    receipt: dict[str, Any] | None = None
 
 
 class EntryPayload(BaseModel):
@@ -29,3 +30,9 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    # 凭确认回执办事：确认响应可带上次的回执续办；确认出动/审批调配
+    # 必须带与配套单相同的那张回执。
+    receipt_id: int | None = None
+    # 模拟确认回执在返回途中丢失：team_deploy/team 表示只建成队伍单，
+    # ack 表示两张单都建成但回执未送达。
+    interrupt_after: str | None = None

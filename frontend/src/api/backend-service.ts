@@ -1,6 +1,13 @@
 import { request } from './client'
 import { moduleMeta } from '@/data/modules'
-import type { ActionResult, EntryRow, OverviewResult, PageResult } from '@/data/types'
+import type {
+  ActionResult,
+  DispatchReceipt,
+  DispatchSummary,
+  EntryRow,
+  OverviewResult,
+  PageResult,
+} from '@/data/types'
 
 export { moduleMeta }
 
@@ -29,11 +36,47 @@ export async function runAction(
   key: string,
   id: number,
   action: string,
+  options: { receiptId?: number; interruptAfter?: string } = {},
 ): Promise<ActionResult> {
+  const body: Record<string, string | number> = { action }
+  if (options.receiptId !== undefined) body.receipt_id = options.receiptId
+  if (options.interruptAfter) body.interrupt_after = options.interruptAfter
   const response = await request(`/api/${key}/${id}/actions`, {
     method: 'POST',
-    body: JSON.stringify({ action }),
+    body: JSON.stringify(body),
   })
+  return await response.json()
+}
+
+// 确认回执：凭灾害事件找回归属这次响应的成对派单。
+
+export async function getEventReceipt(eventId: number): Promise<DispatchSummary> {
+  const response = await request(`/api/cross-module/dispatch-receipt/${eventId}`)
+  if (!response.ok) throw new Error('确认回执读取失败')
+  return await response.json()
+}
+
+export async function getReceipt(receiptId: number): Promise<DispatchReceipt> {
+  const response = await request(`/api/cross-module/dispatch-receipt/id/${receiptId}`)
+  if (!response.ok) throw new Error('确认回执读取失败')
+  return await response.json()
+}
+
+export async function getOrderReceipt(
+  key: string,
+  id: number,
+): Promise<DispatchReceipt | null> {
+  const response = await request(`/api/${key}/${id}/receipt`)
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error('确认回执读取失败')
+  return await response.json()
+}
+
+export async function retryReceipt(receiptId: number): Promise<ActionResult> {
+  const response = await request(
+    `/api/cross-module/dispatch-receipt/${receiptId}/retry`,
+    { method: 'POST', body: JSON.stringify({}) },
+  )
   return await response.json()
 }
 
